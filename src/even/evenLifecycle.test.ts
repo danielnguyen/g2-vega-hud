@@ -15,6 +15,35 @@ const state = initialState(true, settings, initialRuntimeStatus(true), {
 afterEach(() => vi.clearAllMocks());
 
 describe('Even lifecycle and answer surface', () => {
+  it('keeps the tail of a gateway page scrollable while listening for a follow-up', () => {
+    const longPage = 'The next detail should stay visible when you keep scrolling. '.repeat(4) + 'Final detail.';
+    const nextPage = 'The next gateway page.';
+    const answer = showPages(state, {
+      request_id: 'r', title: 'Answer', pages: [longPage, nextPage],
+      source: 'chat-orchestrator', raw_length: longPage.length + nextPage.length
+    });
+    const first = frameForState(answer);
+    const secondPage = showListening(movePage(answer, 1), 'follow up');
+    const second = frameForState(secondPage);
+    expect(first.title).toBe('Answer 1/3');
+    expect(second.title).toBe('Listening... 2/3');
+    expect(first.body.length).toBeLessThanOrEqual(220);
+    expect(second.body.length).toBeLessThanOrEqual(220);
+    expect(first.body + ' ' + second.body).toBe(longPage);
+    expect(frameForState(movePage(secondPage, 1)).body).toBe(nextPage);
+  });
+
+  it('fits text after display formatting without changing the phone text or splitting emoji', () => {
+    const raw = '…'.repeat(73) + '🧪…' + 'x'.repeat(20);
+    const answer = showPages(state, {
+      request_id: 'r', title: 'Answer', pages: [raw],
+      source: 'chat-orchestrator', raw_length: raw.length
+    });
+    expect(answer.response!.pages).toEqual(['…'.repeat(73) + '🧪', '…' + 'x'.repeat(20)]);
+    expect(frameForState(answer).body).toBe('.'.repeat(219));
+    expect(frameForState(movePage(answer, 1)).body).toBe('...' + 'x'.repeat(20));
+  });
+
   it('retains a scrollable answer/index during rearm and live transcript without implying listening early', () => {
     let next = showPages(state, { request_id: 'r', title: 'Answer', pages: ['first', 'second', 'third'], source: 'chat-orchestrator', raw_length: 16 });
     next = movePage(next, 1); next = showConnecting(next);
