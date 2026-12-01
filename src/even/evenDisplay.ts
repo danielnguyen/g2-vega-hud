@@ -12,6 +12,7 @@ import {
 import type { AppState } from '../types';
 import { APP_VERSION } from '../version';
 import { mavisBytes, mavisForState, type MavisSprite } from '../mavis';
+import { formatAnswerText, formatForGlasses, normalizeForEvenDisplay } from './displayText';
 
 const TITLE_ID = 1;
 const BODY_ID = 2;
@@ -205,7 +206,7 @@ export function frameForState(state: AppState): Frame {
     const page = state.response;
     return {
       title: page ? `${status} ${state.pageIndex + 1}/${page.pages.length}` : status,
-      body: page ? formatForGlasses(page.pages[state.pageIndex] ?? '') :
+      body: page ? formatAnswerText(page.pages[state.pageIndex] ?? '') :
         formatForGlasses(state.liveTranscript || (state.screen === 'listening' ? 'Speak now' : status)),
       help: state.screen === 'listening' && state.liveTranscript
         ? normalizeForEvenDisplay(state.liveTranscript).slice(-80)
@@ -217,7 +218,7 @@ export function frameForState(state: AppState): Frame {
   if (state.screen === 'pages' && state.response) {
     return {
       title: `${state.response.title} ${state.pageIndex + 1}/${state.response.pages.length}`,
-      body: formatForGlasses(state.response.pages[state.pageIndex] ?? ''),
+      body: formatAnswerText(state.response.pages[state.pageIndex] ?? ''),
       help: state.homeMessage ? formatForGlasses(state.homeMessage) : PAGES_FOOTER
     };
   }
@@ -279,31 +280,6 @@ function textUpgrade(containerID: number, containerName: string, content: string
     containerName,
     content: normalizeForEvenDisplay(content)
   };
-}
-
-function formatForGlasses(value: string): string {
-  const normalized = normalizeForEvenDisplay(value)
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n[ \t]+/g, '\n')
-    .trim();
-
-  if (normalized.length <= 220) {
-    return normalized;
-  }
-
-  return `${normalized.slice(0, 217).trim()}...`;
-}
-
-function normalizeForEvenDisplay(value: string): string {
-  return value
-    .replace(/\r\n/g, '\n')
-    .replace(/[\u2018\u2019\u201A\u201B]/g, "'")
-    .replace(/[\u201C\u201D\u201E\u201F]/g, '"')
-    .replace(/[\u2013\u2014]/g, '-')
-    .replace(/\u2026/g, '...')
-    .replace(/[\u2022\u2023\u25E6\u2043\u2219]/g, '-')
-    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '')
-    .replace(/[^\x09\x0A\x20-\x7E]/g, '');
 }
 
 async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {

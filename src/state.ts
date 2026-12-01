@@ -1,6 +1,7 @@
 import type { RuntimeStatus } from './runtimeStatus';
 import type { RuntimeSettings } from './settings';
 import type { AppState, DebugState, GatewayPageResponse } from './types';
+import { fitAnswerPages } from './even/displayText';
 
 export function initialState(
   configured: boolean,
@@ -45,7 +46,7 @@ export function showPages(state: AppState, response: GatewayPageResponse): AppSt
   return {
     ...state,
     screen: 'pages',
-    response,
+    response: { ...response, pages: fitAnswerPages(response.pages) },
     pageIndex: 0,
     liveTranscript: '',
     errorMessage: null
