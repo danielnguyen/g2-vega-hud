@@ -12,7 +12,7 @@ import {
 import type { AppState } from '../types';
 import { APP_VERSION } from '../version';
 import { mavisBytes, mavisForState, type MavisSprite } from '../mavis';
-import { formatAnswerText, formatForGlasses, normalizeForEvenDisplay } from './displayText';
+import { ANSWER_HEIGHT, ANSWER_WIDTH, formatAnswerText, formatForGlasses, normalizeForEvenDisplay } from './displayText';
 
 const TITLE_ID = 1;
 const BODY_ID = 2;
@@ -129,8 +129,10 @@ class EvenGlassesDisplay implements EvenDisplay {
     return {
       containerTotalNum: withImage ? 4 : 3,
       textObject: [
-        textContainer(TITLE_ID, 'title', 112, 8, 440, 80, frame.title, 0),
-        textContainer(BODY_ID, 'body', 24, 92, 528, 156, frame.body, 1),
+        // Keep gestures on the short header so native text scrolling cannot
+        // consume a swipe meant for the next answer page.
+        textContainer(TITLE_ID, 'title', 112, 8, 440, 80, frame.title, 1),
+        textContainer(BODY_ID, 'body', 24, 92, ANSWER_WIDTH, ANSWER_HEIGHT, frame.body, 0),
         textContainer(HELP_ID, 'help', 24, 256, 528, 32, frame.help, 0)
       ],
       ...(withImage ? { imageObject: [new ImageContainerProperty({

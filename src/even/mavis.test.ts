@@ -56,7 +56,7 @@ describe('Mavis state and exact artwork', () => {
 });
 
 describe('noncritical native image transport', () => {
-  it('uses one 80px image and nonoverlapping text inside 576x288; body alone captures input', async () => {
+  it('uses one 80px image and nonoverlapping text inside 576x288; only the header captures input', async () => {
     const { mock, display } = await displayFor();
     const page = mock.createStartUpPageContainer.mock.calls[0][0];
     expect(page.containerTotalNum).toBe(4);
@@ -70,7 +70,7 @@ describe('noncritical native image transport', () => {
           c.yPosition + c.height <= other.yPosition || other.yPosition + other.height <= c.yPosition).toBe(true);
       }
     }
-    expect(page.textObject.filter((x: any) => x.isEventCapture === 1).map((x: any) => x.containerName)).toEqual(['body']);
+    expect(page.textObject.filter((x: any) => x.isEventCapture === 1).map((x: any) => x.containerName)).toEqual(['title']);
     await display.render(showListening(state));
     expect(mock.updateImageRawData).toHaveBeenCalledWith({ containerID: 4, containerName: 'mavis', imageData: mavisBytes('listening') });
     await display.render(showListening(state, 'new transcript'));
@@ -148,7 +148,7 @@ describe('noncritical native image transport', () => {
     const page = mock.rebuildPageContainer.mock.calls[0][0];
     expect(page.containerTotalNum).toBe(3);
     expect(page.imageObject).toBeUndefined();
-    expect(page.textObject.filter((x: any) => x.isEventCapture === 1).map((x: any) => x.containerName)).toEqual(['body']);
+    expect(page.textObject.filter((x: any) => x.isEventCapture === 1).map((x: any) => x.containerName)).toEqual(['title']);
     await display.render(showListening(movePage(answer, 1)));
     expect(mock.textContainerUpgrade).toHaveBeenCalledWith(expect.objectContaining({ containerName: 'title', content: 'Listening... 2/2' }));
     expect(mock.textContainerUpgrade).toHaveBeenCalledWith(expect.objectContaining({ containerName: 'body', content: 'second' }));
