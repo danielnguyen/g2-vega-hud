@@ -83,6 +83,30 @@ describe('Even lifecycle and answer surface', () => {
     }
   );
 
+  it.each([
+    'Project recommendations: architecture, implementation, verification, deployment, maintenance, and follow-up actions',
+    'Project recommendations\nArchitecture\nImplementation\nVerification'
+  ])('keeps the stopped answer header short and the page counter visible', async title => {
+    const startup = vi.fn().mockResolvedValue(0);
+    const upgrade = vi.fn().mockResolvedValue(true);
+    vi.mocked(waitForEvenAppBridge).mockResolvedValue({
+      createStartUpPageContainer: startup,
+      textContainerUpgrade: upgrade
+    } as any);
+    const display = (await createEvenDisplay())!;
+    const answer = movePage(showPages(state, {
+      request_id: 'r', title, pages: ['First page.', 'Second page.'],
+      source: 'chat-orchestrator', raw_length: 24
+    }), 1);
+    await display.render({ ...answer, homeMessage: 'Stopped.' });
+    const header = startup.mock.calls[0][0].textObject.find((item: { containerName: string }) => item.containerName === 'title');
+    const renderedTitle = upgrade.mock.calls.find(([item]) => item.containerID === header.containerID)?.[0].content;
+    expect(header.isEventCapture).toBe(1);
+    expect(renderedTitle).toMatch(/^Project recommendations[^\n]* 2\/2$/);
+    expect(measureTextWrap(renderedTitle, header.width).lineCount).toBe(1);
+    expect(answer.response!.title).toBe(title);
+  });
+
   it('keeps the tail of a gateway page scrollable while listening for a follow-up', () => {
     const longPage = 'The next detail should stay visible when you keep scrolling. '.repeat(4) + 'Final detail.';
     const nextPage = 'The next gateway page.';
