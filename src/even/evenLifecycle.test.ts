@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DeviceConnectType, OsEventTypeList, type DeviceStatus, type EvenHubEvent, waitForEvenAppBridge } from '@evenrealities/even_hub_sdk';
+import { measureTextWrap } from '@evenrealities/pretext';
+import { DeviceConnectType, OsEventTypeList, Text_ItemEvent, type DeviceStatus, type EvenHubEvent, waitForEvenAppBridge } from '@evenrealities/even_hub_sdk';
 import { bindEvenInput } from './evenInput';
 import { createEvenDisplay, frameForState } from './evenDisplay';
 import { initialState, movePage, showConnecting, showListening, showPages } from '../state';
 import { initialRuntimeStatus } from '../runtimeStatus';
+import { ConversationInput } from '../conversationInput';
 
 vi.mock('@evenrealities/even_hub_sdk', async original => ({
   ...await original<typeof import('@evenrealities/even_hub_sdk')>(), waitForEvenAppBridge: vi.fn()
@@ -15,6 +17,96 @@ const state = initialState(true, settings, initialRuntimeStatus(true), {
 afterEach(() => vi.clearAllMocks());
 
 describe('Even lifecycle and answer surface', () => {
+  it('advances and returns through the actual header swipe binding while listening', async () => {
+    let receive!: (event: EvenHubEvent) => void;
+    const startup = vi.fn().mockResolvedValue(0);
+    const upgrade = vi.fn().mockResolvedValue(true);
+    vi.mocked(waitForEvenAppBridge).mockResolvedValue({
+      createStartUpPageContainer: startup,
+      textContainerUpgrade: upgrade,
+      onEvenHubEvent: (handler: typeof receive) => { receive = handler; return vi.fn(); },
+      onDeviceStatusChanged: () => vi.fn()
+    } as any);
+    const display = (await createEvenDisplay())!;
+    const [{ containerID, containerName }] = startup.mock.calls[0][0].textObject
+      .filter((container: { isEventCapture: number }) => container.isEventCapture === 1);
+    expect(containerName).toBe('title');
+
+    const first = 'The note at the door led to a chair by the window. '.repeat(4);
+    const ending = 'The last note was under the lamp.';
+    const reply = first + ending;
+    let current = showListening(showPages(state, {
+      request_id: 'r', title: 'Answer', pages: [reply],
+      source: 'chat-orchestrator', raw_length: reply.length
+    }));
+    const start = vi.fn();
+    const stop = vi.fn();
+    let render = display.render(current);
+    const input = new ConversationInput({
+      state: () => current, busy: () => true, start, stop,
+      movePage: delta => { current = movePage(current, delta); render = display.render(current); },
+      canExit: () => false, home: vi.fn(), exit: vi.fn(), message: vi.fn()
+    });
+    const binding = await bindEvenInput({
+      onInput: event => { if (event.mappedAction) input.handle(event.mappedAction); },
+      onPcm: vi.fn(), onExit: vi.fn(), onOverlayChanged: vi.fn()
+    });
+    await render;
+    receive({ textEvent: new Text_ItemEvent({ containerID, containerName, eventType: OsEventTypeList.SCROLL_BOTTOM_EVENT }) });
+    await render;
+    expect(upgrade).toHaveBeenCalledWith(expect.objectContaining({ containerName: 'title', content: 'Listening... 2/2' }));
+    expect(upgrade.mock.calls.filter(([item]) => item.containerName === 'body').at(-1)?.[0].content)
+      .toMatch(/was under the lamp\.$/);
+    receive({ textEvent: new Text_ItemEvent({ containerID, containerName, eventType: OsEventTypeList.SCROLL_TOP_EVENT }) });
+    await render;
+    expect(current.pageIndex).toBe(0);
+    expect(start).not.toHaveBeenCalled();
+    expect(stop).not.toHaveBeenCalled();
+    binding?.dispose();
+  });
+
+  it.each(['W'.repeat(220), Array.from({ length: 8 }, (_, i) => `Item ${i + 1}`).join('\n')])(
+    'makes even a short but tall reply fit in the non-scrolling answer box',
+    raw => {
+      let answer = showPages(state, {
+        request_id: 'r', title: 'Answer', pages: [raw],
+        source: 'chat-orchestrator', raw_length: raw.length
+      });
+      const pages = answer.response!.pages;
+      expect(pages.length).toBeGreaterThan(1);
+      expect(pages.join('').replace(/\s/g, '')).toBe(raw.replace(/\s/g, ''));
+      for (const page of pages) {
+        expect(measureTextWrap(frameForState(answer).body, 528).height).toBeLessThanOrEqual(156);
+        expect(frameForState(answer).body).toBe(page);
+        answer = movePage(answer, 1);
+      }
+    }
+  );
+
+  it.each([
+    'Project recommendations: architecture, implementation, verification, deployment, maintenance, and follow-up actions',
+    'Project recommendations\nArchitecture\nImplementation\nVerification'
+  ])('keeps the stopped answer header short and the page counter visible', async title => {
+    const startup = vi.fn().mockResolvedValue(0);
+    const upgrade = vi.fn().mockResolvedValue(true);
+    vi.mocked(waitForEvenAppBridge).mockResolvedValue({
+      createStartUpPageContainer: startup,
+      textContainerUpgrade: upgrade
+    } as any);
+    const display = (await createEvenDisplay())!;
+    const answer = movePage(showPages(state, {
+      request_id: 'r', title, pages: ['First page.', 'Second page.'],
+      source: 'chat-orchestrator', raw_length: 24
+    }), 1);
+    await display.render({ ...answer, homeMessage: 'Stopped.' });
+    const header = startup.mock.calls[0][0].textObject.find((item: { containerName: string }) => item.containerName === 'title');
+    const renderedTitle = upgrade.mock.calls.find(([item]) => item.containerID === header.containerID)?.[0].content;
+    expect(header.isEventCapture).toBe(1);
+    expect(renderedTitle).toMatch(/^Project recommendations[^\n]* 2\/2$/);
+    expect(measureTextWrap(renderedTitle, header.width).lineCount).toBe(1);
+    expect(answer.response!.title).toBe(title);
+  });
+
   it('keeps the tail of a gateway page scrollable while listening for a follow-up', () => {
     const longPage = 'The next detail should stay visible when you keep scrolling. '.repeat(4) + 'Final detail.';
     const nextPage = 'The next gateway page.';

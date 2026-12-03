@@ -1,4 +1,5 @@
 import { ImageRawDataUpdateResult, ImageContainerProperty, ImageRawDataUpdate, waitForEvenAppBridge } from '@evenrealities/even_hub_sdk';
+import { getTextWidth, pxTruncate } from '@evenrealities/pretext';
 import {
   CONNECTING_FOOTER,
   ERROR_FOOTER,
@@ -12,12 +13,13 @@ import {
 import type { AppState } from '../types';
 import { APP_VERSION } from '../version';
 import { mavisBytes, mavisForState, type MavisSprite } from '../mavis';
-import { formatAnswerText, formatForGlasses, normalizeForEvenDisplay } from './displayText';
+import { ANSWER_HEIGHT, ANSWER_WIDTH, formatAnswerText, formatForGlasses, normalizeForEvenDisplay } from './displayText';
 
 const TITLE_ID = 1;
 const BODY_ID = 2;
 const HELP_ID = 3;
 const MAVIS_ID = 4;
+const TITLE_WIDTH = 440;
 
 type TextContainerPayload = {
   containerID: number;
@@ -129,8 +131,10 @@ class EvenGlassesDisplay implements EvenDisplay {
     return {
       containerTotalNum: withImage ? 4 : 3,
       textObject: [
-        textContainer(TITLE_ID, 'title', 112, 8, 440, 80, frame.title, 0),
-        textContainer(BODY_ID, 'body', 24, 92, 528, 156, frame.body, 1),
+        // Keep gestures on the short header so native text scrolling cannot
+        // consume a swipe meant for the next answer page.
+        textContainer(TITLE_ID, 'title', 112, 8, TITLE_WIDTH, 80, frame.title, 1),
+        textContainer(BODY_ID, 'body', 24, 92, ANSWER_WIDTH, ANSWER_HEIGHT, frame.body, 0),
         textContainer(HELP_ID, 'help', 24, 256, 528, 32, frame.help, 0)
       ],
       ...(withImage ? { imageObject: [new ImageContainerProperty({
@@ -216,8 +220,13 @@ export function frameForState(state: AppState): Frame {
   }
 
   if (state.screen === 'pages' && state.response) {
+    const counter = `${state.pageIndex + 1}/${state.response.pages.length}`;
+    const title = pxTruncate(
+      normalizeForEvenDisplay(state.response.title).replace(/\s+/g, ' ').trim(),
+      TITLE_WIDTH - getTextWidth(` ${counter}`)
+    );
     return {
-      title: `${state.response.title} ${state.pageIndex + 1}/${state.response.pages.length}`,
+      title: title ? `${title} ${counter}` : counter,
       body: formatAnswerText(state.response.pages[state.pageIndex] ?? ''),
       help: state.homeMessage ? formatForGlasses(state.homeMessage) : PAGES_FOOTER
     };

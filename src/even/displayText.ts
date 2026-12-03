@@ -1,28 +1,31 @@
+import { measureTextWrap } from '@evenrealities/pretext';
+
+export const ANSWER_WIDTH = 528;
+export const ANSWER_HEIGHT = 156;
 const MAX_PAGE_CHARS = 220;
 
 export function fitAnswerPages(pages: string[]): string[] {
   return pages.flatMap(page => {
     const fitted: string[] = [];
     let remaining = page;
-    while (formatAnswerText(remaining).length > MAX_PAGE_CHARS) {
+    while (!fitsAnswerPage(remaining)) {
       const characters = Array.from(remaining);
       let fits = 0;
       let overflows = characters.length;
       while (overflows - fits > 1) {
         const midpoint = Math.floor((fits + overflows) / 2);
         const prefix = characters.slice(0, midpoint).join('');
-        if (formatAnswerText(prefix).length <= MAX_PAGE_CHARS) {
+        if (fitsAnswerPage(prefix)) {
           fits = midpoint;
         } else {
           overflows = midpoint;
         }
       }
 
-      // Keep the original characters for the phone view. Measure the display
-      // text because normalization can expand characters such as an ellipsis.
+      // Keep the original text for the phone view and prefer a word boundary.
       const prefix = characters.slice(0, fits).join('');
       const wordBreak = prefix.search(/\s+\S*$/u);
-      const splitAt = wordBreak > 0 && formatAnswerText(prefix.slice(0, wordBreak)).length > MAX_PAGE_CHARS / 2
+      const splitAt = wordBreak > prefix.length / 2
         ? wordBreak
         : prefix.length;
       fitted.push(remaining.slice(0, splitAt).trimEnd());
@@ -30,6 +33,11 @@ export function fitAnswerPages(pages: string[]): string[] {
     }
     return [...fitted, remaining];
   });
+}
+
+function fitsAnswerPage(value: string): boolean {
+  const text = formatAnswerText(value);
+  return text.length <= MAX_PAGE_CHARS && measureTextWrap(text, ANSWER_WIDTH).height <= ANSWER_HEIGHT;
 }
 
 export function formatForGlasses(value: string): string {
